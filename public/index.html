@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Universal Python Hosting Panel</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    :root {
+      --bg-main: #0f111a;
+      --bg-card: #161926;
+      --bg-hover: #1e2233;
+      --bg-input: #11131d;
+      --border: #262b40;
+      --text-primary: #f1f5f9;
+      --text-muted: #8b94b2;
+      --accent: #5865f2;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg-main); color: var(--text-primary); min-height: 100vh; }
+
+    .top-banner {
+      background: radial-gradient(circle at 50% 0%, #242b4d 0%, #131624 75%);
+      border-bottom: 1px solid var(--border);
+      padding: 24px 32px 0 32px;
+    }
+    .header-row {
+      max-width: 1280px; margin: 0 auto; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 16px;
+    }
+    .app-identity { display: flex; align-items: center; gap: 14px; }
+    .py-badge {
+      width: 44px; height: 44px; border-radius: 10px;
+      background: #1d2236; border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; color: #38bdf8; font-size: 14px;
+    }
+    .app-title-wrap h1 { font-size: 19px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); display: inline-block; }
+    .status-dot.running { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .status-text { font-size: 13px; font-weight: 500; color: var(--red); }
+    .status-text.running { color: var(--green); }
+    .pill {
+      font-size: 12px; font-family: monospace; color: var(--text-muted);
+      background: #1c2033; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border);
+    }
+    .pill.venv-ok { color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
+    .app-sub { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
+
+    .power-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      background: #1d2133; color: var(--text-primary); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;
+    }
+    .btn:hover { background: #262b42; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #4752c4; }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.15); border-color: var(--red); color: var(--red); }
+
+    .nav-tabs { max-width: 1280px; margin: 22px auto 0 auto; display: flex; gap: 24px; }
+    .tab {
+      padding: 10px 4px; font-size: 14px; font-weight: 500; color: var(--text-muted);
+      cursor: pointer; border-bottom: 2px solid transparent; transition: 0.15s;
+    }
+    .tab:hover { color: var(--text-primary); }
+    .tab.active { color: var(--text-primary); border-bottom-color: #fff; }
+
+    .container { max-width: 1280px; margin: 24px auto; padding: 0 32px; }
+    .view-section { display: none; }
+    .view-section.active { display: block; }
+
+    .start-bot-banner {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      background: #191d2e; border: 1px solid #2e3552; border-radius: 10px;
+      padding: 14px 20px; margin-bottom: 16px; flex-wrap: wrap;
+    }
+
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px;
+      margin-bottom: 20px; overflow: hidden;
+    }
+    .stat-box { padding: 16px 20px; border-right: 1px solid var(--border); }
+    .stat-box:last-child { border-right: none; }
+    .stat-label { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+    .stat-val { font-size: 14px; font-weight: 600; font-family: monospace; }
+    .progress-track { height: 4px; background: #252a40; border-radius: 2px; margin-top: 10px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--accent); width: 5%; transition: width 0.4s; }
+
+    .console-card { background: #0b0d14; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .console-toolbar {
+      background: var(--bg-card); border-bottom: 1px solid var(--border);
+      padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .console-toolbar-left { font-size: 12px; color: var(--text-muted); font-family: monospace; display: flex; gap: 12px; flex-wrap: wrap; }
+    .console-toolbar-right { display: flex; align-items: center; gap: 8px; }
+    .toggle-pill {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+      color: var(--text-muted); cursor: pointer; user-select: none;
+    }
+    .console-output {
+      height: 420px; overflow-y: auto; padding: 16px; font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 13px; line-height: 1.55; white-space: pre-wrap; color: #d1d5db;
+    }
+    .console-input-row { display: flex; border-top: 1px solid var(--border); background: var(--bg-card); }
+    .console-prompt { padding: 12px 14px; color: var(--accent); font-family: monospace; font-weight: bold; }
+    .console-input {
+      flex: 1; background: transparent; border: none; color: #fff;
+      font-family: monospace; font-size: 13px; outline: none; padding: 12px 0;
+    }
+
+    .files-wrapper { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .files-toolbar {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    }
+    .files-title { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+    .breadcrumb { font-size: 13px; color: var(--text-muted); font-weight: 400; }
+    .breadcrumb span { cursor: pointer; color: #93c5fd; }
+    .toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .search-box {
+      background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; color: var(--text-primary); font-size: 13px; width: 210px; outline: none;
+    }
+
+    .files-body { display: grid; grid-template-columns: 230px 1fr; min-height: 460px; }
+    @media (max-width: 768px) { .files-body { grid-template-columns: 1fr; } .explorer-sidebar { display: none; } }
+
+    .explorer-sidebar { border-right: 1px solid var(--border); padding: 16px; background: #131622; }
+    .explorer-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 12px;
+    }
+    .badge-count { background: #23283d; color: var(--text-primary); padding: 2px 7px; border-radius: 10px; font-size: 11px; }
+    .tree-item {
+      padding: 6px 8px; border-radius: 6px; font-size: 13px; color: #cbd5e1;
+      cursor: pointer; display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .tree-item:hover { background: var(--bg-hover); }
+
+    .file-table-wrap { position: relative; overflow-x: auto; }
+    .drop-overlay {
+      display: none; position: absolute; inset: 0; background: rgba(88, 101, 242, 0.18);
+      border: 2px dashed var(--accent); align-items: center; justify-content: center;
+      font-size: 16px; font-weight: 600; z-index: 10; pointer-events: none;
+    }
+    .file-table-wrap.dragover .drop-overlay { display: flex; }
+
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th { padding: 12px 16px; font-size: 12px; font-weight: 500; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+    td { padding: 12px 16px; font-size: 13px; border-bottom: 1px solid #1e2233; vertical-align: middle; }
+    tr:hover td { background: var(--bg-hover); }
+    .file-name-cell { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; }
+    .mono-muted { font-family: monospace; color: var(--text-muted); font-size: 12px; }
+    .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+    .icon-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 4px 8px; border-radius: 6px; cursor: pointer; font-size: 12px;
+    }
+    .icon-btn:hover { background: #282e47; color: #fff; }
+
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      z-index: 50; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+      width: 100%; max-width: 880px; overflow: hidden; display: flex; flex-direction: column;
+    }
+    .modal-head { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .code-editor {
+      width: 100%; height: 430px; background: #0b0d14; color: #e2e8f0; border: none;
+      padding: 16px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px;
+      line-height: 1.5; resize: vertical; outline: none;
+    }
+    .modal-foot { padding: 12px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+
+    .settings-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 24px; max-width: 640px; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
+    .form-group input[type="text"] {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border);
+      padding: 10px 12px; border-radius: 8px; color: #fff; font-size: 14px; outline: none;
+    }
+    .hint { font-size: 12px; color: var(--text-muted); margin-top: 5px; }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-primary); margin-bottom: 18px; }
+  </style>
+</head>
+<body>
+
+  <div class="top-banner">
+    <div class="header-row">
+      <div class="app-identity">
+        <div class="py-badge">PY</div>
+        <div class="app-title-wrap">
+          <h1>
+            <span id="headerFileName">main.py</span>
+            <span class="status-dot" id="statusDot"></span>
+            <span class="status-text" id="statusText">Stopped</span>
+            <span class="pill" id="pidPill" style="display:none;">PID -</span>
+            <span class="pill" id="venvPill">venv: system</span>
+          </h1>
+          <div class="app-sub">Universal Python Runner • Isolated Workspace & Console</div>
+        </div>
+      </div>
+
+      <div class="power-actions">
+        <button class="btn" id="btnInstall" onclick="powerAction('install')">📦 pip install</button>
+        <button class="btn btn-primary" id="btnStart" onclick="powerAction('start')">▶ Start</button>
+        <button class="btn" id="btnRestart" onclick="powerAction('restart')">↻ Restart</button>
+        <button class="btn btn-danger" id="btnStop" onclick="powerAction('stop')">■ Stop</button>
+      </div>
+    </div>
+
+    <div class="nav-tabs">
+      <div class="tab active" data-tab="console" onclick="switchTab('console')">Console</div>
+      <div class="tab" data-tab="files" onclick="switchTab('files')">Files</div>
+      <div class="tab" data-tab="settings" onclick="switchTab('settings')">Settings</div>
+    </div>
+  </div>
+
+  <div class="container">
+    <div id="tab-console" class="view-section active">
+      <div id="startBotBanner" class="start-bot-banner">
+        <div>
+          <strong style="font-size:14px;">Your Python script is currently offline</strong>
+          <div style="font-size:12px; color:#8b94b2; margin-top:2px;">Upload any .py script and requirements.txt in Files, set your entry script in Settings, and click Start.</div>
+        </div>
+        <button class="btn btn-primary" id="btnBannerStart" onclick="powerAction('start')">▶ Start Script</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">CPU</div>
+          <div class="stat-val" id="statCpu">0.0% of 100%</div>
+          <div class="progress-track"><div class="progress-fill" id="barCpu"></div></div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Memory</div>
+          <div class="stat-val" id="statMem">0.0 MB of 512 MB</div>
+          <div class="progress-track"><div class="progress-fill" id="barMem"></div></div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Workspace Storage</div>
+          <div class="stat-val" id="statStorage">0.00 MB of 1024 MB</div>
+          <div class="progress-track"><div class="progress-fill" id="barStorage"></div></div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Uptime</div>
+          <div class="stat-val" id="statUptime">Offline</div>
+        </div>
+      </div>
+
+      <div class="console-card">
+        <div class="console-toolbar">
+          <div class="console-toolbar-left">
+            <span id="socketStateText">Socket: connecting...</span>
+            <span id="exitCodeText">Last Exit: -</span>
+          </div>
+          <div class="console-toolbar-right">
+            <label class="toggle-pill">
+              <input type="checkbox" id="autoScrollToggle" checked />
+              Auto-scroll
+            </label>
+            <button class="icon-btn" onclick="clearConsole()">Clear Logs</button>
+          </div>
+        </div>
+        <div class="console-output" id="consoleOutput"></div>
+        <form class="console-input-row" onsubmit="sendConsoleCmd(event)">
+          <span class="console-prompt">$</span>
+          <input type="text" id="consoleInput" class="console-input" placeholder="Run shell/pip commands (e.g., pip install requests, python3 -c 'print(123)') or send stdin..." autocomplete="off" />
+        </form>
+      </div>
+    </div>
+
+    <div id="tab-files" class="view-section">
+      <div class="files-wrapper">
+        <div class="files-toolbar">
+          <div class="files-title">
+            <span>Files</span>
+            <div class="breadcrumb" id="breadcrumb"></div>
+          </div>
+
+          <div class="toolbar-right">
+            <input type="text" id="fileSearch" class="search-box" placeholder="Search files..." oninput="renderFileTable()" />
+            <button class="btn" onclick="createNewFile()">📄+ File</button>
+            <button class="btn" onclick="createNewFolder()">📁+ Folder</button>
+            <button class="btn btn-primary" onclick="document.getElementById('fileUploadInput').click()">⬆ Upload</button>
+            <input type="file" id="fileUploadInput" multiple hidden onchange="uploadFiles(this.files)" />
+          </div>
+        </div>
+
+        <div class="files-body">
+          <div class="explorer-sidebar">
+            <div class="explorer-header">
+              <span>Explorer</span>
+              <span class="badge-count" id="explorerCount">0</span>
+            </div>
+            <div id="explorerTree"></div>
+          </div>
+
+          <div class="file-table-wrap" id="dropZone">
+            <div class="drop-overlay">Drop Python files or requirements.txt here</div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Size</th>
+                  <th>Modified</th>
+                  <th style="text-align:right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="fileTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-settings" class="view-section">
+      <div class="settings-card">
+        <h3 style="margin-bottom: 16px;">Script Runtime Settings</h3>
+        <div class="form-group">
+          <label>Entry Script File (relative to workspace/)</label>
+          <input type="text" id="startupFileInput" value="main.py" placeholder="e.g., main.py, bot.py, app.py" />
+          <div class="hint">Any Python file inside workspace/ can be selected as the entry point.</div>
+        </div>
+        <div class="form-group">
+          <label>CLI Arguments (optional)</label>
+          <input type="text" id="startupArgsInput" value="" placeholder="e.g., --port 8080 --env prod" />
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="autoRestartInput" checked />
+          Auto-restart script on unexpected non-zero crash exit (up to 6 retries)
+        </label>
+        <button class="btn btn-primary" id="btnSaveSettings" onclick="saveSettings()">Save & Restart</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="editorModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <strong id="editorFileName">main.py</strong>
+        <button class="icon-btn" onclick="closeEditor()">✕</button>
+      </div>
+      <textarea id="codeEditorArea" class="code-editor" spellcheck="false"></textarea>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeEditor()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveFileContent()">Save File</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const socket = io({ transports: ["polling", "websocket"] });
+    let currentDir = "";
+    let currentFiles = [];
+    let editingFilePath = "";
+    let busyAction = false;
+
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === tabName));
+      document.querySelectorAll(".view-section").forEach(s => s.classList.toggle("active", s.id === "tab-" + tabName));
+      if (tabName === "files") loadFiles(currentDir);
+    }
+
+    const consoleOutput = document.getElementById("consoleOutput");
+    function appendConsole(text, type) {
+      const span = document.createElement("span");
+      if (type === "stderr") span.style.color = "#f87171";
+      if (type === "system") span.style.color = "#38bdf8";
+      span.textContent = text;
+      consoleOutput.appendChild(span);
+      if (document.getElementById("autoScrollToggle").checked) {
+        consoleOutput.scrollTop = consoleOutput.scrollHeight;
+      }
+    }
+
+    async function clearConsole() {
+      consoleOutput.innerHTML = "";
+      try {
+        await fetch("/api/console/clear", { method: "POST" });
+      } catch (_) {}
+    }
+
+    function applyStatus(status) {
+      const dot = document.getElementById("statusDot");
+      const txt = document.getElementById("statusText");
+      const pidPill = document.getElementById("pidPill");
+      const venvPill = document.getElementById("venvPill");
+      const banner = document.getElementById("startBotBanner");
+      const exitCodeText = document.getElementById("exitCodeText");
+
+      if (status.startupFile) {
+        document.getElementById("headerFileName").textContent = status.startupFile;
+        const fileInput = document.getElementById("startupFileInput");
+        if (document.activeElement !== fileInput) fileInput.value = status.startupFile;
+      }
+      if (typeof status.startupArgs === "string") {
+        const argsInput = document.getElementById("startupArgsInput");
+        if (document.activeElement !== argsInput) argsInput.value = status.startupArgs;
+      }
+      if (typeof status.autoRestart === "boolean") {
+        const cb = document.getElementById("autoRestartInput");
+        if (document.activeElement !== cb) cb.checked = status.autoRestart;
+      }
+      if (typeof status.venvReady === "boolean") {
+        venvPill.textContent = status.venvReady ? "venv: active" : "venv: system";
+        venvPill.classList.toggle("venv-ok", status.venvReady);
+      }
+      exitCodeText.textContent = `Last Exit: ${status.lastExitCode === null || status.lastExitCode === undefined ? "-" : status.lastExitCode}`;
+
+      if (status.running) {
+        dot.classList.add("running");
+        txt.classList.add("running");
+        txt.textContent = "Running";
+        pidPill.textContent = status.pid ? `PID ${status.pid}` : "PID active";
+        pidPill.style.display = "inline-block";
+        banner.style.display = "none";
+      } else {
+        dot.classList.remove("running");
+        txt.classList.remove("running");
+        txt.textContent = "Stopped";
+        pidPill.style.display = "none";
+        banner.style.display = "flex";
+      }
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch("/api/status", { cache: "no-store" });
+        if (res.ok) applyStatus(await res.json());
+      } catch (_) {}
+    }
+
+    socket.on("connect", () => {
+      document.getElementById("socketStateText").textContent = "Socket: connected";
+    });
+    socket.on("disconnect", () => {
+      document.getElementById("socketStateText").textContent = "Socket: reconnecting...";
+    });
+
+    socket.on("console_history", (history) => {
+      consoleOutput.innerHTML = "";
+      history.forEach(item => appendConsole(item.text, item.type));
+    });
+
+    socket.on("console_output", (data) => appendConsole(data.text, data.type));
+    socket.on("bot_status", applyStatus);
+
+    socket.on("stats", (stats) => {
+      document.getElementById("statCpu").textContent = `${stats.cpu}% of 100%`;
+      document.getElementById("barCpu").style.width = `${Math.min(100, parseFloat(stats.cpu) || 0)}%`;
+
+      const memNum = parseFloat(stats.memoryMB) || 0;
+      document.getElementById("statMem").textContent = `${stats.memoryMB} MB of 512 MB`;
+      document.getElementById("barMem").style.width = `${Math.min(100, (memNum / 512) * 100)}%`;
+
+      const storNum = parseFloat(stats.storageMB) || 0;
+      document.getElementById("statStorage").textContent = `${stats.storageMB} MB of 1024 MB`;
+      document.getElementById("barStorage").style.width = `${Math.min(100, (storNum / 1024) * 100)}%`;
+
+      if (stats.uptimeSeconds > 0) {
+        const h = Math.floor(stats.uptimeSeconds / 3600);
+        const m = Math.floor((stats.uptimeSeconds % 3600) / 60);
+        const s = stats.uptimeSeconds % 60;
+        document.getElementById("statUptime").textContent = `${h}h ${m}m ${s}s`;
+      } else {
+        document.getElementById("statUptime").textContent = "Offline";
+      }
+    });
+
+    function sendConsoleCmd(e) {
+      e.preventDefault();
+      const input = document.getElementById("consoleInput");
+      if (!input.value.trim()) return;
+      socket.emit("console_command", input.value);
+      input.value = "";
+    }
+
+    function setPowerButtonsDisabled(disabled) {
+      ["btnInstall", "btnStart", "btnRestart", "btnStop", "btnBannerStart", "btnSaveSettings"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = disabled;
+      });
+    }
+
+    async function powerAction(action, extra = {}) {
+      if (busyAction) return;
+      busyAction = true;
+      setPowerButtonsDisabled(true);
+      try {
+        const res = await fetch("/api/power", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, ...extra })
+        });
+        const data = await res.json();
+        applyStatus(data);
+        if (data.error) appendConsole(`[Panel Error] ${data.error}\n`, "stderr");
+        [500, 1500, 3200].forEach(ms => setTimeout(refreshStatus, ms));
+      } catch (err) {
+        appendConsole(`[Panel Request Error] ${err.message}\n`, "stderr");
+      } finally {
+        busyAction = false;
+        setPowerButtonsDisabled(false);
+      }
+    }
+
+    async function saveSettings() {
+      const file = document.getElementById("startupFileInput").value.trim();
+      const args = document.getElementById("startupArgsInput").value;
+      const autoRestart = document.getElementById("autoRestartInput").checked;
+      if (!file) return;
+      await powerAction("restart", { file, args, autoRestart });
+      switchTab("console");
+    }
+
+    function formatBytes(bytes) {
+      if (bytes === null || bytes === undefined) return "-";
+      if (bytes === 0) return "0 B";
+      const k = 1024;
+      const sizes = ["B", "KB", "MB", "GB"];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
+    }
+
+    function formatDate(iso) {
+      const d = new Date(iso);
+      return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + " " +
+             d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    async function loadFiles(dir = "") {
+      currentDir = dir;
+      renderBreadcrumbs();
+      const res = await fetch(`/api/files?dir=${encodeURIComponent(dir)}`);
+      const data = await res.json();
+      currentFiles = data.files || [];
+      document.getElementById("explorerCount").textContent = currentFiles.length;
+      renderExplorerTree();
+      renderFileTable();
+    }
+
+    function renderBreadcrumbs() {
+      const bc = document.getElementById("breadcrumb");
+      const parts = currentDir ? currentDir.split("/").filter(Boolean) : [];
+      let html = `/ <span onclick="loadFiles('')">workspace</span>`;
+      let accum = "";
+      parts.forEach(part => {
+        accum += (accum ? "/" : "") + part;
+        const target = accum;
+        html += ` / <span onclick="loadFiles('${target}')">${part}</span>`;
+      });
+      bc.innerHTML = html;
+    }
+
+    function renderExplorerTree() {
+      const tree = document.getElementById("explorerTree");
+      let html = "";
+      if (currentDir) {
+        const parent = currentDir.split("/").slice(0, -1).join("/");
+        html += `<div class="tree-item" onclick="loadFiles('${parent}')">⬅ .. (Up)</div>`;
+      }
+      currentFiles.forEach(f => {
+        const fullPath = currentDir ? `${currentDir}/${f.name}` : f.name;
+        const icon = f.isDirectory ? "📁" : (f.name.endsWith(".py") ? "🐍" : "📄");
+        html += `<div class="tree-item" onclick="${f.isDirectory ? `loadFiles('${fullPath}')` : `openEditor('${fullPath}')`}">${icon} ${f.name}</div>`;
+      });
+      tree.innerHTML = html;
+    }
+
+    function renderFileTable() {
+      const query = document.getElementById("fileSearch").value.toLowerCase();
+      const tbody = document.getElementById("fileTableBody");
+      const filtered = currentFiles.filter(f => f.name.toLowerCase().includes(query));
+
+      tbody.innerHTML = filtered.map(f => {
+        const fullPath = currentDir ? `${currentDir}/${f.name}` : f.name;
+        const icon = f.isDirectory ? "📁" : (f.name.endsWith(".py") ? "🐍" : "📄");
+        const clickHandler = f.isDirectory ? `loadFiles('${fullPath}')` : `openEditor('${fullPath}')`;
+        return `
+          <tr>
+            <td>
+              <div class="file-name-cell" onclick="${clickHandler}">
+                <span>${icon}</span>
+                <span>${f.name}</span>
+              </div>
+            </td>
+            <td class="mono-muted">${formatBytes(f.size)}</td>
+            <td class="mono-muted">${formatDate(f.modified)}</td>
+            <td>
+              <div class="row-actions">
+                ${!f.isDirectory ? `<button class="icon-btn" onclick="openEditor('${fullPath}')">Edit</button>` : ""}
+                <button class="icon-btn" style="color:#f87171;" onclick="deleteItem('${fullPath}')">Delete</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function uploadFiles(fileList) {
+      if (!fileList.length) return;
+      const formData = new FormData();
+      for (const file of fileList) formData.append("files", file);
+      await fetch(`/api/upload?dir=${encodeURIComponent(currentDir)}`, { method: "POST", body: formData });
+      document.getElementById("fileUploadInput").value = "";
+      loadFiles(currentDir);
+    }
+
+    const dropZone = document.getElementById("dropZone");
+    dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      uploadFiles(e.dataTransfer.files);
+    });
+
+    async function createNewFile() {
+      const name = prompt("Enter new file name (e.g., script.py or requirements.txt):");
+      if (!name) return;
+      const fullPath = currentDir ? `${currentDir}/${name}` : name;
+      await fetch("/api/file-content", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: fullPath, content: "" })
+      });
+      loadFiles(currentDir);
+    }
+
+    async function createNewFolder() {
+      const name = prompt("Enter new folder name:");
+      if (!name) return;
+      const fullPath = currentDir ? `${currentDir}/${name}` : name;
+      await fetch("/api/folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: fullPath })
+      });
+      loadFiles(currentDir);
+    }
+
+    async function deleteItem(fullPath) {
+      if (!confirm(`Delete "${fullPath}"?`)) return;
+      await fetch(`/api/delete?path=${encodeURIComponent(fullPath)}`, { method: "DELETE" });
+      loadFiles(currentDir);
+    }
+
+    async function openEditor(fullPath) {
+      const res = await fetch(`/api/file-content?path=${encodeURIComponent(fullPath)}`);
+      const data = await res.json();
+      if (data.error) return alert(data.error);
+      editingFilePath = fullPath;
+      document.getElementById("editorFileName").textContent = fullPath;
+      document.getElementById("codeEditorArea").value = data.content;
+      document.getElementById("editorModal").classList.add("open");
+    }
+
+    function closeEditor() {
+      document.getElementById("editorModal").classList.remove("open");
+    }
+
+    async function saveFileContent() {
+      const content = document.getElementById("codeEditorArea").value;
+      await fetch("/api/file-content", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: editingFilePath, content })
+      });
+      closeEditor();
+      loadFiles(currentDir);
+    }
+
+    refreshStatus();
+    loadFiles("");
+  </script>
+</body>
+</html>
